@@ -1,4 +1,4 @@
-"""Localize & Retrain Astera PII Redactor on Your Country or Company Entity Schema (<5 min on T4 / laptop GPU).
+"""Localize & Retrain Solstrel PII Redactor on Your Country or Company Entity Schema (<5 min on T4 / laptop GPU).
 
 Input JSONL format (one JSON object per line):
   {"text": "Patient Kiwi-9921 (IRD 123-456-789) called from Auckland.",

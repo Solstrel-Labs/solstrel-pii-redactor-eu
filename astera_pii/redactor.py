@@ -24,9 +24,9 @@ LABEL_LIST = ["O"] + [f"{p}-{e}" for e in CANONICAL_29_ENTITIES for p in ("B", "
 ID2LABEL = {i: l for i, l in enumerate(LABEL_LIST)}
 
 TIER_REPOS = {
-    "pro": "Astera-Labs/astera-pii-redactor-eu-pro",
-    "small": "Astera-Labs/astera-pii-redactor-eu-small",
-    "nano": "Astera-Labs/astera-pii-redactor-eu-nano",
+    "pro": "Solstrel-Labs/solstrel-pii-redactor-eu-pro",
+    "small": "Solstrel-Labs/solstrel-pii-redactor-eu-small",
+    "nano": "Solstrel-Labs/solstrel-pii-redactor-eu-nano",
 }
 
 
@@ -53,7 +53,15 @@ class PIIRedactor:
     @classmethod
     def from_pretrained(cls, tier_or_repo: str = "small", threads: int | None = None) -> "PIIRedactor":
         repo_id = TIER_REPOS.get(tier_or_repo.lower(), tier_or_repo)
-        onnx_p = hf_hub_download(repo_id=repo_id, filename="model.onnx")
+        # Load config.json for label metadata & standard Hub resolution
+        try:
+            hf_hub_download(repo_id=repo_id, filename="config.json")
+        except Exception:
+            pass
+        try:
+            onnx_p = hf_hub_download(repo_id=repo_id, filename="onnx/model_quantized.onnx")
+        except Exception:
+            onnx_p = hf_hub_download(repo_id=repo_id, filename="model.onnx")
         tok_p = hf_hub_download(repo_id=repo_id, filename="tokenizer.json")
         return cls(onnx_p, tok_p, threads=threads)
 

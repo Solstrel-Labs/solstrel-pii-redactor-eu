@@ -1,4 +1,4 @@
-"""Astera PII — Zero-Latency Deterministic Regulatory Validators & Span Fusion.
+"""Solstrel PII — Zero-Latency Deterministic Regulatory Validators & Span Fusion.
 
 Guarantees a near-100% recall floor on structured regulated identifiers (PCI-DSS credit cards,
 SEPA/EU IBANs, SSNs, emails, IPv4/IPv6, MAC addresses, JWT/cloud API secrets) while rejecting

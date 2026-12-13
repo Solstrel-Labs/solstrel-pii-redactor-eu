@@ -1,12 +1,12 @@
-# Astera PII Redactor EU (v1.0.0)
+# Solstrel PII Redactor EU (v1.0.0)
 > Zero-PyTorch 10-82 MB CPU multilingual PII & secrets redactors (Apache-2.0, 29 entities, GDPR/HIPAA/PCI-DSS, 0.00% Python code FPR, customizable & retrainable).
 
 ## Models (Hugging Face)
-- Pro (82.0 MB, 85.4M params, max recall): https://huggingface.co/Astera-Labs/astera-pii-redactor-eu-pro
-- Small (34.4 MB, 35.6M params, 10.4 ms CPU): https://huggingface.co/Astera-Labs/astera-pii-redactor-eu-small
-- Nano (10.5 MB, 10.8M params, 3.53 ms CPU): https://huggingface.co/Astera-Labs/astera-pii-redactor-eu-nano
+- Pro (82.0 MB, 85.4M params, max recall): https://huggingface.co/Solstrel-Labs/solstrel-pii-redactor-eu-pro
+- Small (34.4 MB, 35.6M params, 10.4 ms CPU): https://huggingface.co/Solstrel-Labs/solstrel-pii-redactor-eu-small
+- Nano (10.5 MB, 10.8M params, 3.53 ms CPU): https://huggingface.co/Solstrel-Labs/solstrel-pii-redactor-eu-nano
 
 ## Install & SDK
-- `pip install git+https://github.com/Astera-Labs/astera-pii-redactor-eu.git`
-- `from astera_pii import PIIRedactor, RedactionPolicy`
+- `pip install solstrel-pii`
+- `from solstrel_pii import PIIRedactor, RedactionPolicy`
 - Localize & Retrain script: `scripts/finetune_custom_pii.py` & `notebooks/localize_and_finetune.ipynb`
