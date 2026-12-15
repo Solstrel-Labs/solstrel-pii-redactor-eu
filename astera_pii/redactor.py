@@ -39,6 +39,7 @@ class RedactionPolicy:
     custom_patterns: dict[str, str] = field(default_factory=dict)  # e.g. {"NZ_IRD": r"\b\d{2,3}-\d{3}-\d{3}\b"}
     use_checksum_hybrid: bool = True
     downgrade_invalid_cc: bool = True
+    suppress_greetings: bool = True
 
 
 class PIIRedactor:
@@ -114,7 +115,13 @@ class PIIRedactor:
             for m in re.finditer(pattern, text):
                 det_spans.append(Span(m.start(), m.end(), custom_lbl, m.group(0), 1.0, "deterministic"))
 
-        merged = fuse_neural_and_deterministic(neural_spans, det_spans, downgrade_invalid_cc=pol.downgrade_invalid_cc)
+        merged = fuse_neural_and_deterministic(
+            neural_spans,
+            det_spans,
+            downgrade_invalid_cc=pol.downgrade_invalid_cc,
+            suppress_greetings=pol.suppress_greetings,
+            text=text,
+        )
         out = []
         for sp in merged:
             if pol.include_entities is not None and sp.label not in pol.include_entities:

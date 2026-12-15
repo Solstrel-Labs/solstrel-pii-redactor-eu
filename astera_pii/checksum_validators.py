@@ -8,6 +8,7 @@ Pure Python stdlib — zero runtime dependencies.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 
@@ -85,6 +86,70 @@ def iban_valid(raw: str) -> bool:
     return rem == 1
 
 
+_DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
+
+
+def spanish_dni_nie_valid(raw: str) -> bool:
+    """Validate Spanish DNI (8 digits + control letter) or NIE ([XYZ] + 7 digits + control letter)."""
+    cleaned = re.sub(r"[\s\-]", "", raw).upper()
+    if len(cleaned) != 9:
+        return False
+    prefix = cleaned[0]
+    if prefix in ("X", "Y", "Z"):
+        num_str = {"X": "0", "Y": "1", "Z": "2"}[prefix] + cleaned[1:8]
+    else:
+        num_str = cleaned[:8]
+    if not num_str.isdigit():
+        return False
+    return cleaned[8] == _DNI_LETTERS[int(num_str) % 23]
+
+
+# Multilingual greetings, closings, and courtesy words that neural NER occasionally
+# tags as PERSON at sentence start (EN / DE / FR / ES / IT / NL).
+_GREETING_STOPWORDS: frozenset[str] = frozenset({
+    # German
+    "hallo", "hi", "hey", "moin", "servus", "guten morgen", "guten tag", "guten abend",
+    "bitte", "danke", "vielen dank", "besten dank", "herzlichen dank", "dankeschoen", "dankeschon",
+    "gruss", "grusse", "gruesse", "viele grusse", "viele gruesse", "liebe grusse", "liebe gruesse",
+    "mit freundlichen grussen", "mit freundlichen gruessen", "mfg", "lg", "vg",
+    "tschuss", "tschuess", "bis bald", "bis morgen", "sehr geehrte", "sehr geehrter",
+    # English
+    "hello", "dear", "thanks", "thank you", "many thanks", "please", "regards",
+    "best regards", "kind regards", "warm regards", "best", "cheers", "sincerely",
+    "yours sincerely", "yours faithfully", "good morning", "good afternoon", "good evening",
+    "welcome", "bye", "goodbye",
+    # French
+    "bonjour", "bonsoir", "salut", "coucou", "merci", "merci beaucoup", "s'il vous plait", "svp",
+    "cordialement", "bien cordialement", "amicalement", "salutations", "meilleures salutations",
+    "bonne journee", "a bientot", "madame", "monsieur",
+    # Spanish
+    "hola", "buenos dias", "buenas tardes", "buenas noches", "gracias", "muchas gracias",
+    "por favor", "saludos", "un saludo", "saludos cordiales", "atentamente",
+    "estimado", "estimada", "hasta pronto", "adios",
+    # Italian
+    "ciao", "salve", "buongiorno", "buonasera", "buonanotte", "grazie", "molte grazie",
+    "grazie mille", "per favore", "per cortesia", "cordiali saluti", "distinti saluti",
+    "saluti", "a presto", "arrivederci", "gentile", "egregio",
+    # Dutch
+    "hoi", "goedemorgen", "goedemiddag", "goedenavond", "bedankt", "dank je", "dank u",
+    "dankjewel", "dankuwel", "alstublieft", "alsjeblieft", "aub", "graag", "graag terugbellen",
+    "met vriendelijke groet", "met vriendelijke groeten", "mvg", "groeten", "groetjes",
+    "vriendelijke groet", "vriendelijke groeten", "tot ziens", "geachte", "beste",
+})
+
+
+def _normalize_stopword(text: str) -> str:
+    s = unicodedata.normalize("NFKD", text)
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = s.replace("ß", "ss").lower().strip(" \t\r\n,.:;!?-")
+    return re.sub(r"\s+", " ", s)
+
+
+def is_greeting_stopword(text: str) -> bool:
+    """Return True if `text` is a standalone multilingual greeting/closing/courtesy phrase."""
+    return _normalize_stopword(text) in _GREETING_STOPWORDS
+
+
 # Compiled zero-latency patterns
 _RE_EMAIL = re.compile(
     r"\b[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]+\.[A-Za-z]{2,12}\b"
@@ -98,15 +163,18 @@ _RE_IBAN_CANDIDATE = re.compile(
 _RE_US_SSN = re.compile(
     r"(?<!\d)(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?!\d)"
 )
+_RE_ES_DNI_NIE = re.compile(
+    r"\b(?:[XYZ]\d{7}|\d{8})-?[TRWAGMYFPDXBNJZSQVHLCKE]\b"
+)
 _RE_IPV4 = re.compile(
-    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d)"
+    r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])"
 )
 _RE_MAC = re.compile(
     r"\b(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}\b"
 )
 _RE_SECRETS = re.compile(
     r"(?:"
-    r"\bAKIA[0-9A-Z]{16}\b|"                                          # AWS Access Key ID
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|"                                 # AWS Access Key ID / STS
     r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b|"                  # GitHub PAT
     r"\bsk[-_](?:proj[-_]|live[-_]|test[-_])?[A-Za-z0-9_\-]{20,}\b|"  # OpenAI / Stripe secret
     r"\brk_(?:live|test)_[A-Za-z0-9]{20,}\b|"                         # Stripe restricted key
@@ -115,6 +183,10 @@ _RE_SECRETS = re.compile(
     r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b|"  # JWT
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"         # PEM private key header
     r")"
+)
+_RE_AWS_SECRET_ASSIGN = re.compile(
+    r"(?i)(?:aws_secret_access_key|aws_secret_key|aws_session_token)"
+    r"[\s\"']*(?:=|:)[\s\"']*([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"
 )
 _RE_EU_VAT = re.compile(
     r"\b(?:DE\d{9}|FR[A-Z0-9]{2}\d{9}|ES[A-Z0-9]\d{7}[A-Z0-9]|IT\d{11}|NL\d{9}B\d{2}|BE0\d{9}|ATU\d{8})\b"
@@ -127,6 +199,9 @@ def detect_deterministic_spans(text: str) -> list[Span]:
 
     for m in _RE_SECRETS.finditer(text):
         spans.append(Span(m.start(), m.end(), "SECRET", m.group(0), 1.0, "deterministic"))
+
+    for m in _RE_AWS_SECRET_ASSIGN.finditer(text):
+        spans.append(Span(m.start(1), m.end(1), "SECRET", m.group(1), 1.0, "deterministic"))
 
     for m in _RE_EMAIL.finditer(text):
         spans.append(Span(m.start(), m.end(), "EMAIL", m.group(0), 0.99, "deterministic"))
@@ -141,6 +216,10 @@ def detect_deterministic_spans(text: str) -> list[Span]:
 
     for m in _RE_US_SSN.finditer(text):
         spans.append(Span(m.start(), m.end(), "NATIONAL_ID", m.group(0), 0.98, "deterministic"))
+
+    for m in _RE_ES_DNI_NIE.finditer(text):
+        if spanish_dni_nie_valid(m.group(0)):
+            spans.append(Span(m.start(), m.end(), "NATIONAL_ID", m.group(0), 0.98, "deterministic"))
 
     for m in _RE_EU_VAT.finditer(text):
         spans.append(Span(m.start(), m.end(), "TAX_ID", m.group(0), 0.96, "deterministic"))
@@ -162,21 +241,58 @@ def has_deterministic_trigger(text: str) -> bool:
     return len(detect_deterministic_spans(text)) > 0
 
 
+def strip_span_whitespace(sp: Span) -> Span | None:
+    """Trim leading/trailing whitespace and unbalanced outer wrapper punctuation from `sp`."""
+    raw = sp.text
+    if not raw:
+        return None
+    lstrip_len = len(raw) - len(raw.lstrip())
+    rstrip_len = len(raw) - len(raw.rstrip())
+    new_start = sp.start + lstrip_len
+    new_end = sp.end - rstrip_len
+    if new_start >= new_end:
+        return None
+    trimmed = raw[lstrip_len : len(raw) - rstrip_len]
+    # Trim unbalanced leading '(' / '[' (e.g. '(+49 (0)30 901820' inside '(+49 ..., IBAN ...)')
+    while trimmed.startswith("(") and trimmed.count("(") > trimmed.count(")"):
+        trimmed = trimmed[1:]
+        new_start += 1
+    while trimmed.endswith(")") and trimmed.count(")") > trimmed.count("("):
+        trimmed = trimmed[:-1]
+        new_end -= 1
+    while trimmed.endswith((",", ";")):
+        trimmed = trimmed[:-1]
+        new_end -= 1
+    if new_start >= new_end:
+        return None
+    return Span(new_start, new_end, sp.label, trimmed, sp.score, sp.source)
+
+
 def fuse_neural_and_deterministic(
     neural_spans: list[Span],
     det_spans: list[Span],
     downgrade_invalid_cc: bool = True,
+    suppress_greetings: bool = True,
+    text: str | None = None,
 ) -> list[Span]:
     """Recall-first union fusion:
     1. All checksum-verified deterministic spans are ALWAYS kept (regulatory recall floor).
-    2. Neural CREDIT_CARD predictions that fail Luhn are downgraded to ACCOUNT_ID (never dropped!)
+    2. Leading/trailing whitespace is trimmed from neural spans so offsets never glue tokens.
+    3. Standalone multilingual greetings/closings misclassified as PERSON are suppressed.
+    4. Neural CREDIT_CARD predictions that fail Luhn are downgraded to ACCOUNT_ID (never dropped!)
        when `downgrade_invalid_cc=True` — preserving 100% redaction recall while keeping type accuracy high.
-    3. Overlapping spans resolve in favor of deterministic checksum hits, then higher score.
+    5. Adjacent PHONE spans separated only by whitespace/separators are merged into one span.
+    6. Overlapping spans resolve in favor of deterministic checksum hits, then higher score.
     """
     filtered_neural: list[Span] = []
-    for sp in neural_spans:
+    for raw_sp in neural_spans:
+        sp = strip_span_whitespace(raw_sp)
+        if sp is None:
+            continue
         # Suppress 1-char neural noise (e.g. '3' from 'Q3') except AGE
-        if len(sp.text.strip()) <= 1 and sp.label != "AGE":
+        if len(sp.text) <= 1 and sp.label != "AGE":
+            continue
+        if suppress_greetings and sp.label == "PERSON" and is_greeting_stopword(sp.text):
             continue
         if downgrade_invalid_cc and sp.label == "CREDIT_CARD":
             digits = [c for c in sp.text if c.isdigit()]
@@ -185,8 +301,33 @@ def fuse_neural_and_deterministic(
                 continue
         filtered_neural.append(sp)
 
-    merged = list(det_spans) + filtered_neural
-    return _deduplicate_overlapping(merged)
+    merged = _deduplicate_overlapping(list(det_spans) + filtered_neural)
+    if text is not None:
+        merged = _merge_adjacent_phone_spans(text, merged)
+    return merged
+
+
+def _merge_adjacent_phone_spans(text: str, spans: list[Span]) -> list[Span]:
+    """Merge consecutive PHONE spans separated only by phone punctuation/whitespace (e.g. '+31 6' + '12345678')."""
+    if len(spans) < 2:
+        return spans
+    out: list[Span] = [spans[0]]
+    for sp in spans[1:]:
+        prev = out[-1]
+        if prev.label == "PHONE" and sp.label == "PHONE" and sp.start >= prev.end:
+            gap = text[prev.end : sp.start]
+            if len(gap) <= 3 and re.fullmatch(r"[\s\-\./]*", gap):
+                out[-1] = Span(
+                    prev.start,
+                    sp.end,
+                    "PHONE",
+                    text[prev.start : sp.end],
+                    max(prev.score, sp.score),
+                    prev.source if prev.source == sp.source else "hybrid",
+                )
+                continue
+        out.append(sp)
+    return out
 
 
 def _deduplicate_overlapping(spans: list[Span]) -> list[Span]:
